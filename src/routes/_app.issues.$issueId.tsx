@@ -210,6 +210,7 @@ function IssueDetailPage() {
 					assignableUsers={assignableUsers}
 					assigneeName={issueData.assignee?.name ?? undefined}
 					canWrite={canWrite}
+					creatorName={issueData.creator?.name ?? undefined}
 					currentIssue={currentIssue}
 					issueLists={issueLists}
 					onAssigneeChange={(value) => void changeAssignee(value)}

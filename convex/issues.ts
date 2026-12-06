@@ -858,6 +858,8 @@ export const getById = query({
 
     const assignee = issue.assigneeId ? await ctx.db.get(issue.assigneeId) : null
     const reporter = await ctx.db.get(issue.reporterId)
+    const creator =
+      issue.createdBy === issue.reporterId ? reporter : await ctx.db.get(issue.createdBy)
     const parentIssue =
       issue.parentIssueId && !issue.archived
         ? projectIssues.find(
@@ -886,6 +888,7 @@ export const getById = query({
       project: normalizedProject,
       assignee,
       reporter,
+      creator,
       parentIssue: parentIssue
         ? decorateIssueWithProgress(parentIssue, progressByIssueId)
         : null,

@@ -51,6 +51,7 @@ type IssueLike = {
 	childCompletionRate: number;
 	childIssueCount: number;
 	completedChildIssueCount: number;
+	createdAt: number;
 	description?: string | null;
 	descriptionDoc?: DescriptionDoc;
 	startDate?: number | null;
@@ -615,6 +616,7 @@ type IssueMetadataPanelProps = {
 	assignableUsers?: AssignableUserOption[];
 	assigneeName?: string;
 	canWrite: boolean;
+	creatorName?: string;
 	currentIssue: IssueLike;
 	issueLists?: IssueListOption[];
 	onAssigneeChange: (value: string) => void;
@@ -636,6 +638,7 @@ export function IssueMetadataPanel({
 	assignableUsers,
 	assigneeName,
 	canWrite,
+	creatorName,
 	currentIssue,
 	issueLists,
 	onAssigneeChange,
@@ -846,6 +849,19 @@ export function IssueMetadataPanel({
 							{assigneeName ?? "Unassigned"}
 						</span>
 					)}
+				</div>
+			</div>
+
+			<div className="issue-meta-row">
+				<span className="issue-meta-label">Created By</span>
+				<div className="issue-meta-value">
+					<span
+						className="issue-meta-static"
+						title={new Date(currentIssue.createdAt).toLocaleString()}
+					>
+						{creatorName ?? "Unknown user"} ·{" "}
+						{formatDate(currentIssue.createdAt)}
+					</span>
 				</div>
 			</div>
 
