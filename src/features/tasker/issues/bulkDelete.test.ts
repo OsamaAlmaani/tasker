@@ -18,6 +18,10 @@ function mutationHandler<Args extends Record<string, unknown>, Result>(
 	)._handler;
 }
 
+type IndexRangeBuilder = {
+	eq: (field: string, value: unknown) => IndexRangeBuilder;
+};
+
 const deleteTasks = mutationHandler(bulkRemove);
 const deleteTask = mutationHandler(remove);
 
@@ -72,11 +76,31 @@ function context(
 	});
 	const insert = vi.fn(async () => "activity");
 	const query = vi.fn((table: string) => ({
-		withIndex: vi.fn(() => ({
-			unique: async () => (table === "users" ? user : null),
-			collect: async () =>
-				issues.filter((issue) => issue.projectId === projectId),
-		})),
+		withIndex: vi.fn(
+			(
+				_indexName: string,
+				range?: (q: IndexRangeBuilder) => IndexRangeBuilder,
+			) => {
+				const filters: [string, unknown][] = [];
+				const builder: IndexRangeBuilder = {
+					eq: (field, value) => {
+						filters.push([field, value]);
+						return builder;
+					},
+				};
+				range?.(builder);
+				return {
+					unique: async () => (table === "users" ? user : null),
+					collect: async () =>
+						issues.filter((issue) =>
+							filters.every(
+								([field, value]) =>
+									(issue as Record<string, unknown>)[field] === value,
+							),
+						),
+				};
+			},
+		),
 	}));
 	const ctx = {
 		auth: {

@@ -275,25 +275,46 @@ async function ensureNoIssueCycle(
   }
 }
 
+// Returns the roots and their non-deleted descendants, breadth first.
+// By default it walks the parent index, reading only the tree itself: callers
+// that run once per task (bulk status updates) would otherwise reload the whole
+// project each time and exceed Convex's per-function read limit. Pass
+// `scanProject` when there are many roots, so the project is read once instead
+// of issuing one index query per task.
 async function collectIssueDescendants(
   ctx: MutationCtx,
   projectId: Id<'projects'>,
   rootIssueIds: Id<'issues'>[],
+  { scanProject = false }: { scanProject?: boolean } = {},
 ) {
-  const issues = await ctx.db
-    .query('issues')
-    .withIndex('by_projectId', (q) => q.eq('projectId', projectId))
-    .collect()
-
-  const descendantsByParent = new Map<string, Id<'issues'>[]>()
-  for (const issue of issues) {
-    if (!issue.parentIssueId || issue.deletedAt) {
-      continue
+  let childrenOf: (issueId: Id<'issues'>) => Promise<Id<'issues'>[]>
+  if (scanProject) {
+    const issues = await ctx.db
+      .query('issues')
+      .withIndex('by_projectId', (q) => q.eq('projectId', projectId))
+      .collect()
+    const childrenByParent = new Map<string, Id<'issues'>[]>()
+    for (const issue of issues) {
+      if (!issue.parentIssueId || issue.deletedAt) {
+        continue
+      }
+      const siblings = childrenByParent.get(issue.parentIssueId) ?? []
+      siblings.push(issue._id)
+      childrenByParent.set(issue.parentIssueId, siblings)
     }
-
-    const siblings = descendantsByParent.get(issue.parentIssueId) ?? []
-    siblings.push(issue._id)
-    descendantsByParent.set(issue.parentIssueId, siblings)
+    childrenOf = async (issueId) => childrenByParent.get(issueId) ?? []
+  } else {
+    childrenOf = async (issueId) =>
+      (
+        await ctx.db
+          .query('issues')
+          .withIndex('by_projectId_parentIssueId', (q) =>
+            q.eq('projectId', projectId).eq('parentIssueId', issueId),
+          )
+          .collect()
+      )
+        .filter((child) => !child.deletedAt)
+        .map((child) => child._id)
   }
 
   const issueIds: Id<'issues'>[] = []
@@ -308,7 +329,7 @@ async function collectIssueDescendants(
 
     visited.add(currentIssueId)
     issueIds.push(currentIssueId)
-    queue.push(...(descendantsByParent.get(currentIssueId) ?? []))
+    queue.push(...(await childrenOf(currentIssueId)))
   }
 
   return issueIds
@@ -1285,6 +1306,7 @@ export const bulkRemoveDefinition = defineMutation({
       ctx,
       args.projectId,
       uniqueIssueIds,
+      { scanProject: true },
     )
     const now = Date.now()
 
